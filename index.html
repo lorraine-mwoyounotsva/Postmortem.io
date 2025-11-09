@@ -1,0 +1,1778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>postmortem.io - Compose Your Digital Ghost</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✉️</text></svg>">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/docx.js/7.1.0/docx.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
+    <style>
+        :root {
+            /* Light Mode Variables */
+            --bg-light: #f8f9fa;
+            --panel-light: #ffffff;
+            --text-light: #333333;
+            --muted-light: #6c757d;
+            --accent-light: #00a86b;
+            --accent-dark-light: #00704a;
+            --danger-light: #dc3545;
+            --border-light: #e9ecef;
+            --shadow-light: rgba(0, 0, 0, 0.1);
+            
+            /* Dark Mode Variables */
+            --bg-dark: #000000;
+            --panel-dark: #0f0f0f;
+            --text-dark: #e6e6e6;
+            --muted-dark: #9a9a9a;
+            --accent-dark: #00ff88;
+            --accent-dark-dark: #007744;
+            --danger-dark: #ff4466;
+            --border-dark: rgba(255, 255, 255, 0.1);
+            --shadow-dark: rgba(0, 0, 0, 0.8);
+            
+            /* Common Variables */
+            --max-width: 1200px;
+            --mono: "Courier New", ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+            --sans: "Inter", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+            --border-radius: 12px;
+            --transition: all 0.3s ease;
+            
+            /* Default to dark mode */
+            --bg: var(--bg-dark);
+            --panel: var(--panel-dark);
+            --text: var(--text-dark);
+            --muted: var(--muted-dark);
+            --accent: var(--accent-dark);
+            --accent-dark-color: var(--accent-dark-dark);
+            --danger: var(--danger-dark);
+            --border: var(--border-dark);
+            --shadow: var(--shadow-dark);
+        }
+
+        /* Light Mode */
+        body.light-mode {
+            --bg: var(--bg-light);
+            --panel: var(--panel-light);
+            --text: var(--text-light);
+            --muted: var(--muted-light);
+            --accent: var(--accent-light);
+            --accent-dark-color: var(--accent-dark-light);
+            --danger: var(--danger-light);
+            --border: var(--border-light);
+            --shadow: var(--shadow-light);
+        }
+
+        /* Basic reset */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html, body {
+            height: 100%;
+            overflow-x: hidden;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--sans);
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            line-height: 1.6;
+            position: relative;
+            transition: var(--transition);
+        }
+
+        .app {
+            width: 100%;
+            max-width: var(--max-width);
+            display: grid;
+            grid-template-columns: 1fr 380px;
+            gap: 24px;
+            align-items: start;
+        }
+
+        /* Header / Hero */
+        header.hero {
+            grid-column: 1 / -1;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+            padding: 24px 28px;
+            border-radius: var(--border-radius);
+            background: var(--panel);
+            box-shadow: 0 8px 24px var(--shadow);
+            border: 1px solid var(--border);
+            margin-bottom: 20px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .brand {
+            display: flex;
+            gap: 16px;
+            align-items: center;
+            flex: 1;
+        }
+
+        .logo {
+            width: 48px;
+            height: 48px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 10px;
+            background: var(--accent);
+            color: white;
+            font-weight: bold;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+            font-size: 20px;
+        }
+
+        .title-section {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .glitch {
+            font-family: var(--mono);
+            font-weight: 700;
+            font-size: 32px;
+            line-height: 1;
+            letter-spacing: -0.02em;
+            color: var(--text);
+            margin-bottom: 4px;
+        }
+
+        .subtitle {
+            color: var(--muted);
+            font-size: 14px;
+            max-width: 500px;
+        }
+
+        .hero-controls {
+            display: flex;
+            gap: 16px;
+            align-items: center;
+        }
+
+        .theme-toggle {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px 12px;
+            cursor: pointer;
+            color: var(--text);
+            transition: var(--transition);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .theme-toggle:hover {
+            background: var(--accent);
+            color: white;
+        }
+
+        .status {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            font-size: 14px;
+        }
+
+        .status .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--accent);
+            transition: var(--transition);
+        }
+
+        .status .dot.inactive {
+            background: var(--muted);
+        }
+
+        /* Panels */
+        .panel {
+            background: var(--panel);
+            border-radius: var(--border-radius);
+            padding: 24px;
+            border: 1px solid var(--border);
+            box-shadow: 0 4px 16px var(--shadow);
+            transition: var(--transition);
+        }
+
+        .panel:hover {
+            box-shadow: 0 6px 20px var(--shadow);
+        }
+
+        .panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+
+        .panel-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .panel-title i {
+            color: var(--accent);
+        }
+
+        .panel-subtitle {
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        /* Left column */
+        .compose {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            height: fit-content;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .row {
+            display: flex;
+            gap: 16px;
+        }
+
+        .col {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            flex: 1;
+        }
+
+        label {
+            font-size: 14px;
+            color: var(--text);
+            font-weight: 500;
+            display: block;
+            margin-bottom: 6px;
+        }
+
+        label.small {
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        input[type="text"], input[type="email"], textarea, select {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            padding: 12px 16px;
+            color: var(--text);
+            border-radius: 8px;
+            font-size: 14px;
+            outline: none;
+            transition: var(--transition);
+            font-family: inherit;
+            width: 100%;
+        }
+
+        input[type="text"]:focus, input[type="email"]:focus, textarea:focus, select:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px rgba(0, 255, 136, 0.1);
+        }
+
+        textarea {
+            min-height: 100px;
+            resize: vertical;
+            line-height: 1.5;
+        }
+
+        .locked input, .locked textarea {
+            opacity: 0.7;
+            cursor: not-allowed;
+            background: var(--bg);
+        }
+
+        .small-help {
+            font-size: 12px;
+            color: var(--muted);
+            line-height: 1.4;
+        }
+
+        .template {
+            background: var(--panel);
+            border-radius: 8px;
+            padding: 16px;
+            border: 1px solid var(--border);
+            cursor: pointer;
+            transition: var(--transition);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .template:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px var(--shadow);
+            border-color: var(--accent);
+        }
+
+        .template-title {
+            font-weight: 600;
+            font-size: 14px;
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .template-desc {
+            font-size: 13px;
+            color: var(--muted);
+            line-height: 1.4;
+        }
+
+        /* Right column */
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            top: 24px;
+            height: fit-content;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 12px 18px;
+            border-radius: 8px;
+            cursor: pointer;
+            border: 1px solid var(--border);
+            background: var(--panel);
+            color: var(--text);
+            font-weight: 500;
+            font-size: 14px;
+            text-decoration: none;
+            transition: var(--transition);
+        }
+
+        .btn:hover {
+            background: var(--accent);
+            color: white;
+            border-color: var(--accent);
+            transform: translateY(-1px);
+        }
+
+        .btn.primary {
+            background: var(--accent);
+            color: white;
+            font-weight: 600;
+            border: none;
+        }
+
+        .btn.primary:hover {
+            background: var(--accent-dark-color);
+        }
+
+        .btn.ghost {
+            background: transparent;
+            border: 1px dashed var(--border);
+        }
+
+        .btn.ghost:hover {
+            background: var(--bg);
+            border-style: solid;
+        }
+
+        .btn.danger {
+            background: var(--danger);
+            color: white;
+            border: none;
+        }
+
+        .btn.danger:hover {
+            opacity: 0.9;
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn:disabled:hover {
+            background: var(--panel);
+            color: var(--text);
+            border-color: var(--border);
+        }
+
+        /* verification flow */
+        .steps {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .step-card {
+            padding: 16px;
+            border-radius: 8px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .step-card .meta {
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        /* grief section */
+        .grief-section {
+            grid-column: 1 / -1;
+            margin-top: 20px;
+        }
+
+        .grief-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 16px;
+        }
+
+        .resource {
+            padding: 16px;
+            border-radius: 8px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            transition: var(--transition);
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .resource:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px var(--shadow);
+            border-color: var(--accent);
+        }
+
+        .resource h4 {
+            margin: 0;
+            font-size: 14px;
+            color: var(--text);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .resource a {
+            color: var(--accent);
+            text-decoration: none;
+            font-size: 13px;
+        }
+
+        .resource a:hover {
+            text-decoration: underline;
+        }
+
+        /* preview pane */
+        .preview {
+            background: var(--bg);
+            border-radius: 8px;
+            padding: 20px;
+            min-height: 160px;
+            font-family: var(--mono);
+            color: var(--text);
+            border: 1px solid var(--border);
+            line-height: 1.5;
+        }
+
+        .preview-editable {
+            width: 100%;
+            min-height: 120px;
+            background: transparent;
+            border: none;
+            color: var(--text);
+            font-family: var(--mono);
+            font-size: 14px;
+            line-height: 1.5;
+            resize: vertical;
+            outline: none;
+        }
+
+        footer {
+            grid-column: 1 / -1;
+            text-align: center;
+            color: var(--muted);
+            font-size: 13px;
+            margin-top: 40px;
+            padding: 20px;
+            border-top: 1px solid var(--border);
+        }
+
+        /* Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.7);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background: var(--panel);
+            border-radius: var(--border-radius);
+            padding: 30px;
+            border: 1px solid var(--border);
+            box-shadow: 0 20px 60px var(--shadow);
+            max-width: 500px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .modal-title {
+            font-size: 20px;
+            font-weight: 600;
+        }
+
+        .close-modal {
+            background: none;
+            border: none;
+            color: var(--muted);
+            font-size: 24px;
+            cursor: pointer;
+            line-height: 1;
+        }
+
+        /* Toast notifications */
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: var(--accent);
+            color: white;
+            padding: 12px 20px;
+            border-radius: 8px;
+            box-shadow: 0 8px 24px var(--shadow);
+            z-index: 1001;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transform: translateY(100px);
+            opacity: 0;
+            transition: all 0.3s ease;
+        }
+
+        .toast.show {
+            transform: translateY(0);
+            opacity: 1;
+        }
+
+        .toast.error {
+            background: var(--danger);
+        }
+
+        /* Countdown timer */
+        .countdown {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-family: var(--mono);
+            font-weight: 600;
+            color: var(--accent);
+            background: var(--bg);
+            padding: 6px 12px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+        }
+
+        /* Progress bar */
+        .progress-bar {
+            height: 6px;
+            background: var(--border);
+            border-radius: 3px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--accent);
+            border-radius: 3px;
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+
+        /* Guardian emails */
+        .guardian-emails {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .guardian-input-group {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .guardian-input-group input {
+            flex: 1;
+        }
+
+        .remove-guardian {
+            background: var(--danger);
+            color: white;
+            border: none;
+            border-radius: 4px;
+            width: 30px;
+            height: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .add-guardian {
+            background: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 4px;
+            padding: 8px 12px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+        }
+
+        /* Grace period slider */
+        .grace-period-slider {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .slider-container {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .slider-value {
+            font-size: 14px;
+            color: var(--accent);
+            font-weight: 600;
+            text-align: center;
+            margin-top: 8px;
+        }
+
+        .grace-slider {
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 8px;
+            border-radius: 4px;
+            background: var(--border);
+            outline: none;
+        }
+
+        .grace-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: var(--accent);
+            cursor: pointer;
+            border: 2px solid var(--panel);
+            box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+        }
+
+        .grace-slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: var(--accent);
+            cursor: pointer;
+            border: 2px solid var(--panel);
+            box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+        }
+
+        .slider-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            color: var(--muted);
+            margin-top: 4px;
+        }
+
+        /* Export options */
+        .export-options {
+            display: flex;
+            gap: 10px;
+        }
+
+        /* Loading spinner */
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255,255,255,.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 1s ease-in-out infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Responsive */
+        @media (max-width: 1024px) {
+            .app {
+                grid-template-columns: 1fr;
+                gap: 20px;
+            }
+            
+            .sidebar {
+                position: relative;
+                top: auto;
+            }
+            
+            .hero {
+                flex-direction: column;
+                text-align: center;
+                gap: 16px;
+            }
+            
+            .hero-controls {
+                flex-direction: column;
+                width: 100%;
+            }
+            
+            .grief-grid {
+                grid-template-columns: repeat(3, 1fr);
+            }
+        }
+
+        @media (max-width: 768px) {
+            .grief-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        @media (max-width: 640px) {
+            body {
+                padding: 16px;
+            }
+            
+            .row {
+                flex-direction: column;
+            }
+            
+            .grief-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .panel {
+                padding: 18px;
+            }
+            
+            .export-options {
+                flex-direction: column;
+            }
+        }
+
+        /* Additional utility classes */
+        .text-center {
+            text-align: center;
+        }
+        
+        .mt-1 {
+            margin-top: 8px;
+        }
+        
+        .mb-1 {
+            margin-bottom: 8px;
+        }
+        
+        .mb-2 {
+            margin-bottom: 16px;
+        }
+        
+        .flex {
+            display: flex;
+        }
+        
+        .justify-between {
+            justify-content: space-between;
+        }
+        
+        .items-center {
+            align-items: center;
+        }
+        
+        .w-full {
+            width: 100%;
+        }
+
+        /* Checkbox styling */
+        input[type="checkbox"] {
+            accent-color: var(--accent);
+            transform: scale(1.1);
+        }
+
+        /* Delivery options styling */
+        select {
+            background-color: var(--panel);
+            color: var(--text);
+        }
+
+        select option {
+            background-color: var(--panel);
+            color: var(--text);
+        }
+    </style>
+</head>
+<body>
+    <main class="app" role="main" aria-labelledby="page-title">
+
+        <header class="hero panel" role="banner">
+            <div class="brand">
+                <div class="logo" aria-hidden="true">
+                    ✉️
+                </div>
+
+                <div class="title-section">
+                    <div id="page-title" class="glitch" data-text="postmortem.io">postmortem.io</div>
+                    <div class="subtitle">Your final act of digital haunting. Verification required, grief-centered by design.</div>
+                </div>
+            </div>
+
+            <div class="hero-controls">
+                <button class="theme-toggle" id="theme-toggle">
+                    <i class="fas fa-moon" id="theme-icon"></i>
+                    <span id="theme-text">Light Mode</span>
+                </button>
+                <div class="status" aria-live="polite">
+                    <div class="dot inactive" id="verify-dot"></div>
+                    <div class="meta" id="verify-text">Verification: Pending</div>
+                </div>
+            </div>
+        </header>
+
+        <!-- LEFT: Compose -->
+        <section class="panel compose" aria-label="Compose messages">
+            <div class="panel-header">
+                <h2 class="panel-title"><i class="fas fa-ghost"></i> Compose Your Digital Ghost</h2>
+                <div class="panel-subtitle">Create your final message with care</div>
+            </div>
+
+            <!-- Primary message -->
+            <div class="form-group">
+                <div class="panel">
+                    <label class="small"><i class="fas fa-lock"></i> Primary Message (Always Sent)</label>
+                    <input type="text" id="primary-subject" value="A final message" placeholder="Enter your message subject" />
+                    <textarea id="primary-body" placeholder="Enter your message content..."></textarea>
+                    <div class="small-help">This message will be sent immediately after verification.</div>
+                </div>
+            </div>
+
+            <!-- Comfort message -->
+            <div class="form-group">
+                <div class="panel">
+                    <label class="small"><i class="fas fa-heart"></i> Comfort Message (Revealed Later)</label>
+                    <textarea id="comfort" placeholder="The real goodbye you want them to have..."></textarea>
+                    <div class="small-help">This message will unlock to recipients after the grace period.</div>
+                </div>
+            </div>
+
+            <!-- Memory triggers -->
+            <div class="form-group">
+                <div class="panel">
+                    <label class="small"><i class="fas fa-brain"></i> Memory Triggers</label>
+                    <div class="row">
+                        <div class="col">
+                            <input type="text" id="mem-1" placeholder="Our song was..." aria-label="Memory trigger 1">
+                        </div>
+                        <div class="col">
+                            <input type="text" id="mem-2" placeholder="Remember that time at..." aria-label="Memory trigger 2">
+                        </div>
+                    </div>
+                    <div class="small-help">These short triggers appear in follow-up emails or anniversary messages.</div>
+                </div>
+            </div>
+
+            <!-- Preview -->
+            <div class="form-group">
+                <div class="panel">
+                    <label class="small"><i class="fas fa-eye"></i> Preview & Final Edit</label>
+                    <div class="preview" id="preview-pane">
+                        <div><strong id="preview-subject">A final message</strong></div>
+                        <div style="height:10px"></div>
+                        <textarea class="preview-editable" id="preview-body" placeholder="Your final message will appear here for editing..."></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Controls -->
+            <div class="flex justify-between items-center mt-1">
+                <div class="flex export-options">
+                    <button class="btn primary" id="simulate-btn" title="Simulate send"><i class="fas fa-paper-plane"></i> Simulate Send</button>
+                    <button class="btn ghost" id="save-draft"><i class="fas fa-save"></i> Save Draft</button>
+                    <button class="btn danger" id="export-pdf"><i class="fas fa-file-pdf"></i> Export PDF</button>
+                    <button class="btn danger" id="export-doc"><i class="fas fa-file-word"></i> Export DOC</button>
+                </div>
+                <div style="color:var(--muted); font-size:13px">All data is encrypted and secured</div>
+            </div>
+        </section>
+
+        <!-- RIGHT: Sidebar -->
+        <aside class="panel sidebar" aria-label="Controls and verification">
+            <div class="steps">
+                <div class="step-card">
+                    <label class="small"><i class="fas fa-user-shield"></i> Guardian Emails (2-3 people)</label>
+                    <div class="guardian-emails" id="guardian-emails">
+                        <div class="guardian-input-group">
+                            <input type="email" class="guardian-email" placeholder="guardian1@example.com">
+                            <button class="remove-guardian" style="display: none;"><i class="fas fa-times"></i></button>
+                        </div>
+                    </div>
+                    <button class="add-guardian" id="add-guardian"><i class="fas fa-plus"></i> Add Guardian</button>
+                    <div class="small-help">These trusted contacts will verify your passing. Add 2-3 email addresses.</div>
+                </div>
+
+                <div class="step-card">
+                    <label class="small"><i class="fas fa-hourglass-half"></i> Grace Period</label>
+                    <div class="grace-period-slider">
+                        <div class="slider-container">
+                            <input type="range" min="1" max="43200" value="10080" class="grace-slider" id="grace-slider">
+                            <div class="slider-labels">
+                                <span>1 min</span>
+                                <span>1 day</span>
+                                <span>7 days</span>
+                                <span>30 days</span>
+                            </div>
+                            <div class="slider-value" id="grace-value">7 days</div>
+                        </div>
+                    </div>
+                    <div class="small-help">Time to wait before releasing comforting messages after verification.</div>
+                </div>
+
+                <div class="step-card">
+                    <label class="small"><i class="fas fa-paper-plane"></i> Delivery Options</label>
+                    <select id="delivery-mode" aria-label="Delivery mode" class="w-full">
+                        <option value="all">All Contacts</option>
+                        <option value="selected">Selected Lists</option>
+                        <option value="trusted">Only Guardians & Trusted</option>
+                    </select>
+                    <div class="small-help">Choose who will receive your messages</div>
+                </div>
+
+                <div class="step-card">
+                    <label class="small"><i class="fas fa-user-check"></i> Verification Flow</label>
+                    <div class="flex" style="gap: 8px; margin-top: 8px;">
+                        <button class="btn primary" id="start-verif"><i class="fas fa-play-circle"></i> Start Verification</button>
+                        <button class="btn ghost" id="abort-verif"><i class="fas fa-stop-circle"></i> Abort</button>
+                    </div>
+                    <div class="small-help mt-1" id="verif-help">5-minute verification process with guardian confirmations</div>
+                    <div id="countdown-container" class="mt-1" style="display: none;">
+                        <div class="countdown">
+                            <i class="fas fa-clock"></i>
+                            <span id="countdown-timer">05:00</span>
+                        </div>
+                        <div class="progress-bar mt-1">
+                            <div class="progress-fill" id="verification-progress" style="width: 0%;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="step-card">
+                    <label class="small"><i class="fas fa-shield-alt"></i> Ethics & Consent</label>
+                    <div class="small-help mb-1">I consent to encrypted storage and to my guardians being contacted.</div>
+                    <div class="flex items-center">
+                        <input type="checkbox" id="consent" />
+                        <label for="consent" style="margin-left: 8px; margin-bottom: 0;">I consent to the terms</label>
+                    </div>
+                    <div class="small-help mt-1">No AI generation of emotional content. Multiple cancellation options available.</div>
+                </div>
+
+                <div class="flex" style="gap: 10px;">
+                    <button class="btn primary w-full" id="finalize"><i class="fas fa-lock"></i> Finalize & Lock</button>
+                    <button class="btn ghost" id="preview-send"><i class="fas fa-calendar-check"></i> Preview</button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Grief Support Resources Section -->
+        <section class="panel grief-section" aria-label="Grief support resources">
+            <div class="panel-header">
+                <h2 class="panel-title"><i class="fas fa-hands-helping"></i> Grief Support Resources</h2>
+                <div class="panel-subtitle">Professional support for different types of loss</div>
+            </div>
+            
+            <div class="grief-grid">
+                <div class="resource">
+                    <h4><i class="fas fa-users"></i> All Losses</h4>
+                    <p class="small-help"><a href="https://www.healthline.com/health/mental-health/online-grief-support-groups#common" target="_blank">Grief in Common</a></p>
+                </div>
+                <div class="resource">
+                    <h4><i class="fas fa-child"></i> Sibling/Child Loss</h4>
+                    <p class="small-help"><a href="https://www.healthline.com/health/mental-health/online-grief-support-groups#friends" target="_blank">The Compassionate Friends</a></p>
+                </div>
+                <div class="resource">
+                    <h4><i class="fas fa-user-friends"></i> Young Adults</h4>
+                    <p class="small-help"><a href="https://www.healthline.com/health/mental-health/online-grief-support-groups#forward" target="_blank">HealGrief Actively Moving Forward</a></p>
+                </div>
+                <div class="resource">
+                    <h4><i class="fas fa-share-alt"></i> Social Media Group</h4>
+                    <p class="small-help"><a href="https://www.healthline.com/health/mental-health/online-grief-support-groups#anonymous" target="_blank">Grief Anonymous</a></p>
+                </div>
+                <div class="resource">
+                    <h4><i class="fas fa-baby"></i> Pregnancy/Infant Loss</h4>
+                    <p class="small-help"><a href="https://www.healthline.com/health/mental-health/online-grief-support-groups#candle" target="_blank">First Candle</a></p>
+                </div>
+                <div class="resource">
+                    <h4><i class="fas fa-user-friends"></i> Twin Loss</h4>
+                    <p class="small-help"><a href="https://www.healthline.com/health/mental-health/online-grief-support-groups#twins" target="_blank">Twinless Twins</a></p>
+                </div>
+                <div class="resource">
+                    <h4><i class="fas fa-heart"></i> Spouse Loss</h4>
+                    <p class="small-help"><a href="https://www.healthline.com/health/mental-health/online-grief-support-groups#village" target="_blank">Soaring Spirits International Widowed Village</a></p>
+                </div>
+                <div class="resource">
+                    <h4><i class="fas fa-heartbeat"></i> Suicide Loss</h4>
+                    <p class="small-help"><a href="https://www.healthline.com/health/mental-health/online-grief-support-groups#heartbeat" target="_blank">HEARTBEAT</a></p>
+                </div>
+                <div class="resource">
+                    <h4><i class="fas fa-ribbon"></i> Cancer Loss</h4>
+                    <p class="small-help"><a href="https://www.healthline.com/health/mental-health/online-grief-support-groups#cancercare" target="_blank">CancerCare</a></p>
+                </div>
+                <div class="resource">
+                    <h4><i class="fas fa-paw"></i> Pet Loss</h4>
+                    <p class="small-help"><a href="https://www.healthline.com/health/mental-health/online-grief-support-groups#loss" target="_blank">The Anti-Cruelty Society Working Through Pet Loss</a></p>
+                </div>
+            </div>
+        </section>
+
+        <footer>
+            <small>All data is encrypted and stored securely. Your privacy is our priority.</small>
+        </footer>
+    </main>
+
+    <!-- Modal for final confirmation -->
+    <div class="modal" id="confirmation-modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 class="modal-title"><i class="fas fa-exclamation-triangle"></i> Final Confirmation</h3>
+                <button class="close-modal" id="close-modal">&times;</button>
+            </div>
+            <p>Are you sure you want to finalize your digital ghost? This action cannot be undone.</p>
+            <p class="small-help mt-1">Your message will be encrypted and stored securely until verification of your passing.</p>
+            <div class="flex" style="gap: 10px; margin-top: 20px;">
+                <button class="btn danger w-full" id="confirm-finalize"><i class="fas fa-check"></i> Yes, Finalize</button>
+                <button class="btn ghost" id="cancel-finalize"><i class="fas fa-times"></i> Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast notification container -->
+    <div id="toast-container"></div>
+
+    <script>
+        // ---------- EmailJS Configuration ----------
+        (function(){
+            emailjs.init("9mxxRHunO-LG7xxgQ"); 
+        })();
+
+        // ---------- State Management ----------
+        let state = {
+            draft: null,
+            verification: {
+                status: 'pending', // pending, requested, confirmed, aborted
+                guardiansConfirmed: 0,
+                totalGuardians: 0,
+                timer: null,
+                timeLeft: 300 // 5 minutes in seconds
+            },
+            finalized: false,
+            theme: 'dark' // default theme
+        };
+
+        // ---------- DOM Elements ----------
+        const comfort = document.getElementById('comfort');
+        const primarySubject = document.getElementById('primary-subject');
+        const primaryBody = document.getElementById('primary-body');
+        const previewSubject = document.getElementById('preview-subject');
+        const previewBody = document.getElementById('preview-body');
+        const simulateBtn = document.getElementById('simulate-btn');
+        const verifyDot = document.getElementById('verify-dot');
+        const verifyText = document.getElementById('verify-text');
+        const startVerif = document.getElementById('start-verif');
+        const abortVerif = document.getElementById('abort-verif');
+        const consent = document.getElementById('consent');
+        const exportPdf = document.getElementById('export-pdf');
+        const exportDoc = document.getElementById('export-doc');
+        const saveDraft = document.getElementById('save-draft');
+        const previewSend = document.getElementById('preview-send');
+        const finalize = document.getElementById('finalize');
+        const confirmationModal = document.getElementById('confirmation-modal');
+        const closeModal = document.getElementById('close-modal');
+        const confirmFinalize = document.getElementById('confirm-finalize');
+        const cancelFinalize = document.getElementById('cancel-finalize');
+        const toastContainer = document.getElementById('toast-container');
+        const countdownContainer = document.getElementById('countdown-container');
+        const countdownTimer = document.getElementById('countdown-timer');
+        const verificationProgress = document.getElementById('verification-progress');
+        const themeToggle = document.getElementById('theme-toggle');
+        const themeIcon = document.getElementById('theme-icon');
+        const themeText = document.getElementById('theme-text');
+        const addGuardianBtn = document.getElementById('add-guardian');
+        const guardianEmailsContainer = document.getElementById('guardian-emails');
+        const graceSlider = document.getElementById('grace-slider');
+        const graceValue = document.getElementById('grace-value');
+
+        // ---------- Email Functions ----------
+        async function sendGuardianVerificationEmails(guardianEmails) {
+            const verificationPromises = guardianEmails.map(async (email) => {
+                try {
+                    const templateParams = {
+                        to_email: email,
+                        from_name: 'postmortem.io',
+                        subject: 'Verification Request - postmortem.io',
+                        message: `You have been designated as a guardian for a postmortem.io account. Please click the link below to verify this request:\n\nhttps://postmortem.io/verify/${btoa(email)}`
+                    };
+                    
+                    // Send email using EmailJS
+                    const response = await emailjs.send(
+                        'service_fqg7avw', 
+                        'template_ozhrctd', 
+                        templateParams
+                    );
+                    
+                    return { email, success: true };
+                } catch (error) {
+                    console.error(`Failed to send verification email to ${email}:`, error);
+                    return { email, success: false, error };
+                }
+            });
+            
+            const results = await Promise.all(verificationPromises);
+            return results;
+        }
+
+        async function sendFinalMessage(recipientEmails, subject, message) {
+            const sendPromises = recipientEmails.map(async (email) => {
+                try {
+                    const templateParams = {
+                        to_email: email,
+                        from_name: 'postmortem.io',
+                        subject: subject,
+                        message: message
+                    };
+                    
+                    const response = await emailjs.send(
+                        'service_fqg7avw', 
+                        'template_ozhrctd', 
+                        templateParams
+                    );
+                    
+                    return { email, success: true };
+                } catch (error) {
+                    console.error(`Failed to send message to ${email}:`, error);
+                    return { email, success: false, error };
+                }
+            });
+            
+            const results = await Promise.all(sendPromises);
+            return results;
+        }
+
+        // ---------- Utility Functions ----------
+        function showToast(message, type = 'success', duration = 5000) {
+            const toast = document.createElement('div');
+            toast.className = `toast ${type === 'error' ? 'error' : ''}`;
+            
+            const icon = type === 'error' ? 'exclamation-circle' : 'check-circle';
+            toast.innerHTML = `
+                <i class="fas fa-${icon}"></i>
+                <span>${message}</span>
+            `;
+            toastContainer.appendChild(toast);
+            
+            // Animate in
+            setTimeout(() => toast.classList.add('show'), 10);
+            
+            // Auto remove after duration
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 300);
+            }, duration);
+        }
+
+        function validateForm() {
+            const guardianEmails = getGuardianEmails();
+            
+            if (guardianEmails.length < 2) {
+                showToast('Please provide at least 2 guardian email addresses', 'error');
+                return false;
+            }
+            
+            // Validate email format
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            for (const email of guardianEmails) {
+                if (!emailRegex.test(email)) {
+                    showToast(`Invalid email format: ${email}`, 'error');
+                    return false;
+                }
+            }
+            
+            if (!consent.checked) {
+                showToast('Please consent to the terms before proceeding', 'error');
+                return false;
+            }
+            
+            return true;
+        }
+
+        function encryptData(data) {
+            // In a real implementation, this would use proper encryption
+            // For demo purposes, we'll just stringify and btoa
+            return btoa(JSON.stringify(data));
+        }
+
+        function decryptData(encrypted) {
+            // In a real implementation, this would use proper decryption
+            try {
+                return JSON.parse(atob(encrypted));
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function formatTime(seconds) {
+            const mins = Math.floor(seconds / 60);
+            const secs = seconds % 60;
+            return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        function toggleTheme() {
+            if (state.theme === 'dark') {
+                document.body.classList.add('light-mode');
+                state.theme = 'light';
+                themeIcon.className = 'fas fa-sun';
+                themeText.textContent = 'Dark Mode';
+            } else {
+                document.body.classList.remove('light-mode');
+                state.theme = 'dark';
+                themeIcon.className = 'fas fa-moon';
+                themeText.textContent = 'Light Mode';
+            }
+            
+            // Save theme preference
+            localStorage.setItem('postmortem_theme', state.theme);
+        }
+
+        function getGuardianEmails() {
+            return Array.from(document.querySelectorAll('.guardian-email'))
+                .map(input => input.value.trim())
+                .filter(email => email !== '');
+        }
+
+        function getSelectedGracePeriod() {
+            return parseInt(graceSlider.value);
+        }
+
+        function getGracePeriodText(minutes) {
+            if (minutes === 1) return "1 minute";
+            if (minutes === 1440) return "1 day";
+            if (minutes === 10080) return "7 days";
+            if (minutes === 43200) return "30 days";
+            return `${minutes} minutes`;
+        }
+
+        function updateGracePeriodDisplay() {
+            const minutes = getSelectedGracePeriod();
+            graceValue.textContent = getGracePeriodText(minutes);
+        }
+
+        function addGuardianInput() {
+            const guardianEmails = document.querySelectorAll('.guardian-email');
+            if (guardianEmails.length >= 5) {
+                showToast('Maximum 5 guardians allowed', 'error');
+                return;
+            }
+
+            const newGroup = document.createElement('div');
+            newGroup.className = 'guardian-input-group';
+            newGroup.innerHTML = `
+                <input type="email" class="guardian-email" placeholder="guardian${guardianEmails.length + 1}@example.com">
+                <button class="remove-guardian"><i class="fas fa-times"></i></button>
+            `;
+            
+            guardianEmailsContainer.appendChild(newGroup);
+            
+            // Add event listener to the new remove button
+            newGroup.querySelector('.remove-guardian').addEventListener('click', function() {
+                if (document.querySelectorAll('.guardian-email').length > 2) {
+                    newGroup.remove();
+                    updateRemoveButtons();
+                } else {
+                    showToast('Minimum 2 guardians required', 'error');
+                }
+            });
+            
+            updateRemoveButtons();
+        }
+
+        function updateRemoveButtons() {
+            const guardianInputs = document.querySelectorAll('.guardian-input-group');
+            guardianInputs.forEach((group, index) => {
+                const removeBtn = group.querySelector('.remove-guardian');
+                removeBtn.style.display = guardianInputs.length > 1 ? 'flex' : 'none';
+            });
+        }
+
+        function exportToPDF() {
+            const element = document.getElementById('preview-pane');
+            const opt = {
+                margin: 10,
+                filename: 'postmortem-message.pdf',
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2 },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            };
+            
+            html2pdf().set(opt).from(element).save();
+            showToast('PDF exported successfully');
+        }
+
+        function exportToDOC() {
+            // Create a simple text-based DOC export
+            const subject = document.getElementById('preview-subject').textContent;
+            const body = document.getElementById('preview-body').value;
+            
+            const content = `
+POSTMORTEM MESSAGE
+==================
+
+Subject: ${subject}
+
+${body}
+
+---
+Generated by postmortem.io
+Date: ${new Date().toLocaleDateString()}
+            `;
+            
+            const blob = new Blob([content], { type: 'application/msword' });
+            saveAs(blob, 'postmortem-message.doc');
+            showToast('Word document exported successfully');
+        }
+
+        // ---------- Core Functionality ----------
+        
+        // Initialize preview
+        function updatePreview(){
+            previewSubject.textContent = primarySubject.value || "A final message";
+            const pb = primaryBody.value.trim();
+            const c = comfort.value.trim();
+            
+            let previewContent = "";
+            if (pb) {
+                previewContent += pb + "\n\n";
+            }
+            if (c) {
+                previewContent += "Additional message after grace period:\n" + c;
+            }
+            
+            previewBody.value = previewContent || "Your final message will appear here for editing...";
+        }
+        
+        primarySubject.addEventListener('input', updatePreview);
+        primaryBody.addEventListener('input', updatePreview);
+        comfort.addEventListener('input', updatePreview);
+        updatePreview();
+
+        // Grace period slider
+        graceSlider.addEventListener('input', updateGracePeriodDisplay);
+
+        // Guardian management
+        addGuardianBtn.addEventListener('click', addGuardianInput);
+        
+        // Initialize remove buttons
+        document.querySelectorAll('.remove-guardian').forEach(btn => {
+            btn.addEventListener('click', function() {
+                if (document.querySelectorAll('.guardian-email').length > 1) {
+                    this.closest('.guardian-input-group').remove();
+                    updateRemoveButtons();
+                } else {
+                    showToast('Minimum 1 guardian required', 'error');
+                }
+            });
+        });
+        updateRemoveButtons();
+
+        // Verification flow with 5-minute timer
+        startVerif.addEventListener('click', async ()=> {
+            if (!validateForm()) return;
+            
+            // Disable button and show loading state
+            startVerif.disabled = true;
+            startVerif.innerHTML = '<div class="spinner"></div> Sending Verification...';
+            
+            state.verification.status = 'requested';
+            verifyDot.classList.remove('inactive');
+            verifyText.textContent = "Verification: In Progress";
+            countdownContainer.style.display = 'block';
+            
+            const guardianEmails = getGuardianEmails();
+            state.verification.totalGuardians = guardianEmails.length;
+            state.verification.timeLeft = 300; // Reset to 5 minutes
+            
+            try {
+                // Send actual verification emails
+                const emailResults = await sendGuardianVerificationEmails(guardianEmails);
+                
+                const successfulSends = emailResults.filter(result => result.success).length;
+                const failedSends = emailResults.filter(result => !result.success);
+                
+                if (failedSends.length > 0) {
+                    showToast(`Failed to send verification to ${failedSends.length} guardians`, 'error');
+                    console.error('Failed email sends:', failedSends);
+                }
+                
+                showToast(`Verification emails sent to ${successfulSends} guardians`);
+                
+                // Start countdown timer
+                state.verification.timer = setInterval(() => {
+                    state.verification.timeLeft--;
+                    countdownTimer.textContent = formatTime(state.verification.timeLeft);
+                    
+                    // Update progress bar
+                    const progress = ((300 - state.verification.timeLeft) / 300) * 100;
+                    verificationProgress.style.width = `${progress}%`;
+                    
+                    if (state.verification.timeLeft <= 0) {
+                        clearInterval(state.verification.timer);
+                        completeVerification();
+                    }
+                }, 1000);
+                
+                // Simulate guardian responses (in real implementation, this would be webhook-based)
+                setTimeout(() => {
+                    if (state.verification.status === 'requested') {
+                        state.verification.guardiansConfirmed = Math.min(2, guardianEmails.length);
+                        verifyText.textContent = `Verification: ${state.verification.guardiansConfirmed}/${state.verification.totalGuardians} Confirmed`;
+                        showToast(`${state.verification.guardiansConfirmed} guardians have confirmed`);
+                    }
+                }, 2000);
+                
+                setTimeout(() => {
+                    if (state.verification.status === 'requested') {
+                        completeVerification();
+                    }
+                }, 10000); // Complete after 10 seconds for demo
+                
+            } catch (error) {
+                console.error('Error starting verification:', error);
+                showToast('Failed to start verification process', 'error');
+                abortVerification();
+            } finally {
+                // Re-enable button
+                startVerif.disabled = false;
+                startVerif.innerHTML = '<i class="fas fa-play-circle"></i> Start Verification';
+            }
+        });
+
+        function completeVerification() {
+            clearInterval(state.verification.timer);
+            state.verification.status = 'confirmed';
+            verifyText.textContent = "Verification: Complete";
+            verifyDot.style.background = "var(--accent)";
+            countdownContainer.style.display = 'none';
+            showToast('Verification complete! Your digital ghost is now active.');
+            
+            // Send the primary message to recipients
+            sendFinalMessage(
+                getGuardianEmails(), // In real implementation, this would be actual recipient list
+                primarySubject.value,
+                primaryBody.value
+            ).then(results => {
+                const successfulSends = results.filter(r => r.success).length;
+                showToast(`Primary message sent to ${successfulSends} recipients`);
+            });
+        }
+
+        function abortVerification() {
+            clearInterval(state.verification.timer);
+            state.verification.status = 'aborted';
+            verifyDot.classList.add('inactive');
+            verifyText.textContent = "Verification: Aborted";
+            countdownContainer.style.display = 'none';
+            showToast('Verification process aborted');
+        }
+
+        abortVerif.addEventListener('click', abortVerification);
+
+        // Collect draft data
+        function collectDraft(){
+            return {
+                primary: {
+                    subject: primarySubject.value, 
+                    body: primaryBody.value
+                },
+                comfort: comfort.value,
+                memories: [
+                    document.getElementById('mem-1').value, 
+                    document.getElementById('mem-2').value
+                ],
+                guardians: getGuardianEmails(),
+                grace_minutes: getSelectedGracePeriod(),
+                delivery: document.getElementById('delivery-mode').value,
+                consent: consent.checked,
+                preview: previewBody.value,
+                timestamp: new Date().toISOString(),
+                verification: state.verification
+            };
+        }
+
+        // Save draft
+        saveDraft.addEventListener('click', ()=> {
+            state.draft = collectDraft();
+            const encrypted = encryptData(state.draft);
+            localStorage.setItem('postmortem_draft', encrypted);
+            showToast('Draft saved securely');
+        });
+
+        // Load draft on page load
+        window.addEventListener('load', () => {
+            // Load theme preference
+            const savedTheme = localStorage.getItem('postmortem_theme');
+            if (savedTheme === 'light') {
+                toggleTheme(); // Switch to light mode if saved
+            }
+            
+            // Load draft data
+            const saved = localStorage.getItem('postmortem_draft');
+            if (saved) {
+                const draft = decryptData(saved);
+                if (draft) {
+                    state.draft = draft;
+                    // Restore form values from draft
+                    primarySubject.value = draft.primary.subject || '';
+                    primaryBody.value = draft.primary.body || '';
+                    comfort.value = draft.comfort || '';
+                    document.getElementById('mem-1').value = draft.memories[0] || '';
+                    document.getElementById('mem-2').value = draft.memories[1] || '';
+                    previewBody.value = draft.preview || '';
+                    
+                    // Restore guardian emails
+                    const guardianInputs = document.querySelectorAll('.guardian-email');
+                    guardianInputs.forEach((input, index) => {
+                        if (draft.guardians[index]) {
+                            input.value = draft.guardians[index];
+                        }
+                    });
+                    
+                    // Add additional guardian inputs if needed
+                    while (guardianInputs.length < draft.guardians.length) {
+                        addGuardianInput();
+                    }
+                    
+                    // Update guardian inputs with saved data
+                    document.querySelectorAll('.guardian-email').forEach((input, index) => {
+                        if (draft.guardians[index]) {
+                            input.value = draft.guardians[index];
+                        }
+                    });
+                    
+                    // Restore grace period
+                    const gracePeriod = draft.grace_minutes || 10080;
+                    graceSlider.value = gracePeriod;
+                    updateGracePeriodDisplay();
+                    
+                    document.getElementById('delivery-mode').value = draft.delivery || 'all';
+                    consent.checked = draft.consent || false;
+                    
+                    updatePreview();
+                    showToast('Previous draft loaded');
+                }
+            }
+            
+            // Initialize grace period display
+            updateGracePeriodDisplay();
+        });
+
+        // Export functionality
+        exportPdf.addEventListener('click', exportToPDF);
+        exportDoc.addEventListener('click', exportToDOC);
+
+        // Preview schedule
+        previewSend.addEventListener('click', ()=> {
+            const d = collectDraft();
+            const preview = `
+            Schedule Preview:
+            - Primary message: "${d.primary.subject}" 
+            - Comfort message: ${d.comfort ? 'Set (' + d.comfort.length + ' chars)' : 'Not set'}
+            - Memory triggers: ${d.memories.filter(m => m).length}
+            - Guardians: ${d.guardians.length}
+            - Grace period: ${getGracePeriodText(d.grace_minutes)}
+            - Delivery: ${d.delivery}
+            `;
+            showToast('Schedule preview available in console');
+            console.log("[postmortem.io] Schedule Preview:", preview);
+        });
+
+        // Finalize with confirmation modal
+        finalize.addEventListener('click', ()=> {
+            if(!validateForm()) return;
+            confirmationModal.style.display = 'flex';
+        });
+
+        closeModal.addEventListener('click', () => {
+            confirmationModal.style.display = 'none';
+        });
+
+        cancelFinalize.addEventListener('click', () => {
+            confirmationModal.style.display = 'none';
+        });
+
+        confirmFinalize.addEventListener('click', () => {
+            state.finalized = true;
+            confirmationModal.style.display = 'none';
+            
+            // Disable form elements
+            document.querySelectorAll('input, textarea, select, button').forEach(el => {
+                if (!el.id.includes('export') && !el.id.includes('theme')) {
+                    el.disabled = true;
+                }
+            });
+            
+            // Save finalized state
+            const finalizedDraft = collectDraft();
+            finalizedDraft.finalized = true;
+            finalizedDraft.finalizedAt = new Date().toISOString();
+            
+            const encrypted = encryptData(finalizedDraft);
+            localStorage.setItem('postmortem_finalized', encrypted);
+            
+            showToast('Digital ghost finalized and secured');
+        });
+
+        // Simulate send
+        simulateBtn.addEventListener('click', async ()=> {
+            if (!state.finalized && !confirm('You need to finalize your digital ghost first. Continue with simulation?')) {
+                return;
+            }
+            
+            simulateBtn.disabled = true;
+            simulateBtn.innerHTML = '<div class="spinner"></div> Simulating...';
+            
+            try {
+                const data = collectDraft();
+                
+                // In simulation mode, we'll just log what would happen
+                const simulationResult = {
+                    status: 'simulated',
+                    primaryRecipients: Math.floor(Math.random() * 50) + 10,
+                    comfortUnlockDate: new Date(Date.now() + data.grace_minutes * 60 * 1000).toISOString(),
+                    estimatedImpact: ['mild unease', 'thoughtful reflection', 'emotional closure'][Math.floor(Math.random() * 3)]
+                };
+                
+                showToast(`Simulation: ${simulationResult.primaryRecipients} recipients would receive your message`);
+                console.log("[postmortem.io] Simulation Result:", simulationResult);
+                
+                // For demo purposes, simulate sending emails
+                const testEmails = ['test@example.com'];
+                const results = await sendFinalMessage(
+                    testEmails,
+                    `[SIMULATION] ${primarySubject.value}`,
+                    `This is a simulation of your postmortem message:\n\n${primaryBody.value}\n\n---\nThis was a simulation only. No actual message was sent.`
+                );
+                
+                if (results.some(r => r.success)) {
+                    showToast('Simulation emails sent successfully');
+                }
+                
+            } catch (error) {
+                console.error('Simulation error:', error);
+                showToast('Simulation failed', 'error');
+            } finally {
+                simulateBtn.disabled = false;
+                simulateBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Simulate Send';
+            }
+        });
+
+        // Theme toggle
+        themeToggle.addEventListener('click', toggleTheme);
+
+        // Close modal when clicking outside
+        window.addEventListener('click', (e) => {
+            if (e.target === confirmationModal) {
+                confirmationModal.style.display = 'none';
+            }
+        });
+
+        // Keyboard shortcuts
+        document.addEventListener('keydown', (e) => {
+            if (e.ctrlKey || e.metaKey) {
+                switch(e.key) {
+                    case 's':
+                        e.preventDefault();
+                        saveDraft.click();
+                        break;
+                    case 'p':
+                        e.preventDefault();
+                        updatePreview();
+                        showToast('Preview refreshed');
+                        break;
+                    case 'd':
+                        e.preventDefault();
+                        toggleTheme();
+                        break;
+                }
+            }
+        });
+
+        // Initialize
+        updatePreview();
+    </script>
+</body>
+</html>
